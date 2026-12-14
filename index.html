@@ -111,7 +111,7 @@ textarea{min-height:118px}
   <main class="layout">
     <section class="intro">
       <h1>路过的人，<br>留句话再走。</h1>
-      <p>不用注册，不用登录。写一句今天想说的话，选一张纸的颜色，贴到右边的墙上。谁路过都能看见。</p>
+      <p>不用注册，不用登录。写一句今天想说的话，选一张纸的颜色，贴到右边的墙上。谁路过都能看见。自己贴的，自己随时能撕下来，别人撕不了。</p>
 
       <form id="form" class="raised">
         <div class="field">
@@ -172,6 +172,23 @@ const submitBtn = document.getElementById('submit');
 let oldestId = null;
 let adminToken = sessionStorage.getItem('guestbookAdminToken') || '';
 
+// 删除钥匙：发帖时服务器发一把，存在这台设备的浏览器里。
+// 有钥匙的留言才显示删除按钮，别人没有钥匙，删不了。
+function loadDeleteTokens() {
+  try { return JSON.parse(localStorage.getItem('guestbookDeleteTokens') || '{}'); }
+  catch (e) { return {}; }
+}
+function saveDeleteToken(id, token) {
+  const tokens = loadDeleteTokens();
+  tokens[id] = token;
+  try { localStorage.setItem('guestbookDeleteTokens', JSON.stringify(tokens)); } catch (e) {}
+}
+function forgetDeleteToken(id) {
+  const tokens = loadDeleteTokens();
+  delete tokens[id];
+  try { localStorage.setItem('guestbookDeleteTokens', JSON.stringify(tokens)); } catch (e) {}
+}
+
 if (location.hash === '#admin' && !adminToken) {
   adminToken = prompt('输入管理员令牌') || '';
   if (adminToken) sessionStorage.setItem('guestbookAdminToken', adminToken);
@@ -212,23 +229,29 @@ function noteElement(message, fresh) {
   footer.appendChild(who);
   footer.appendChild(when);
 
-  if (adminToken) {
+  const myToken = loadDeleteTokens()[message.id];
+  if (adminToken || myToken) {
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'delete';
-    del.textContent = '删除';
+    del.textContent = '撕下来';
     del.addEventListener('click', async () => {
-      if (!confirm('删掉这条留言？')) return;
+      if (!confirm('把这条留言撕下来？撕了就没了。')) return;
+      const headers = adminToken
+        ? { 'X-Admin-Token': adminToken }
+        : { 'X-Delete-Token': myToken };
       const res = await fetch('/api/messages/' + message.id, {
         method: 'DELETE',
-        headers: { 'X-Admin-Token': adminToken }
+        headers: headers
       });
       if (res.ok) {
         article.remove();
-        showToast('已删除');
+        forgetDeleteToken(message.id);
+        showToast('撕下来了');
         refreshCount(-1);
       } else {
-        showToast('删除失败，令牌可能不对');
+        const data = await res.json().catch(() => ({}));
+        showToast(data.error || '没撕下来，再试一次');
       }
     });
     footer.appendChild(del);
@@ -295,6 +318,7 @@ form.addEventListener('submit', async (event) => {
       return;
     }
     if (data.message) {
+      if (data.delete_token) saveDeleteToken(data.message.id, data.delete_token);
       wall.prepend(noteElement(data.message, true));
       refreshCount(1);
     }

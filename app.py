@@ -20,6 +20,7 @@ import hmac
 import json
 import os
 import re
+import secrets
 import time
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -84,11 +85,25 @@ def init_db() -> None:
                             color VARCHAR(10) NOT NULL DEFAULT 'blue',
                             ip_hash CHAR(64) NOT NULL,
                             created_at BIGINT NOT NULL,
+                            delete_token_hash CHAR(64) NULL,
                             INDEX idx_messages_created (created_at DESC),
                             INDEX idx_messages_ip_time (ip_hash, created_at DESC)
                         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                         """
                     )
+                    # 老表没有删除钥匙这一列的话，补上。
+                    cur.execute(
+                        """
+                        SELECT COUNT(*) AS n FROM INFORMATION_SCHEMA.COLUMNS
+                        WHERE TABLE_SCHEMA = DATABASE()
+                          AND TABLE_NAME = 'messages'
+                          AND COLUMN_NAME = 'delete_token_hash'
+                        """
+                    )
+                    if cur.fetchone()["n"] == 0:
+                        cur.execute(
+                            "ALTER TABLE messages ADD COLUMN delete_token_hash CHAR(64) NULL"
+                        )
             return
         except pymysql.MySQLError as exc:
             last_error = exc
@@ -266,12 +281,18 @@ class GuestbookHandler(BaseHTTPRequestHandler):
                     self.send_json({"error": "这句话刚刚已经贴上墙了"}, 409)
                     return
 
+                # 删除钥匙：只发给发帖人，库里只存哈希。谁有钥匙谁能删。
+                delete_token = secrets.token_urlsafe(32)
+                delete_token_hash = hashlib.sha256(
+                    delete_token.encode("utf-8")
+                ).hexdigest()
                 cur.execute(
                     """
-                    INSERT INTO messages (name, content, color, ip_hash, created_at)
-                    VALUES (%s, %s, %s, %s, %s)
+                    INSERT INTO messages
+                        (name, content, color, ip_hash, created_at, delete_token_hash)
+                    VALUES (%s, %s, %s, %s, %s, %s)
                     """,
-                    (name, content, color, ip_hash, now),
+                    (name, content, color, ip_hash, now, delete_token_hash),
                 )
                 message_id = cur.lastrowid
 
@@ -283,7 +304,8 @@ class GuestbookHandler(BaseHTTPRequestHandler):
                     "content": content,
                     "color": color,
                     "created_at": now,
-                }
+                },
+                "delete_token": delete_token,
             },
             201,
         )
@@ -293,15 +315,28 @@ class GuestbookHandler(BaseHTTPRequestHandler):
         if not match:
             self.send_json({"error": "页面不存在"}, 404)
             return
-        token = self.headers.get("X-Admin-Token", "")
-        if not ADMIN_TOKEN or not hmac.compare_digest(token, ADMIN_TOKEN):
-            self.send_json({"error": "没有删除权限"}, 403)
-            return
+        message_id = int(match.group(1))
+        admin_token = self.headers.get("X-Admin-Token", "")
+        is_admin = bool(ADMIN_TOKEN) and hmac.compare_digest(admin_token, ADMIN_TOKEN)
         with connect_db() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    "DELETE FROM messages WHERE id = %s", (int(match.group(1)),)
-                )
+                if not is_admin:
+                    # 不是管理员，就得拿这条留言自己的删除钥匙来。
+                    owner_token = self.headers.get("X-Delete-Token", "")
+                    cur.execute(
+                        "SELECT delete_token_hash FROM messages WHERE id = %s",
+                        (message_id,),
+                    )
+                    row = cur.fetchone()
+                    if row is None:
+                        self.send_json({"error": "这条留言已经不在了"}, 404)
+                        return
+                    stored = row["delete_token_hash"] or ""
+                    given = hashlib.sha256(owner_token.encode("utf-8")).hexdigest()
+                    if not owner_token or not stored or not hmac.compare_digest(given, stored):
+                        self.send_json({"error": "只能删自己贴的留言"}, 403)
+                        return
+                cur.execute("DELETE FROM messages WHERE id = %s", (message_id,))
                 deleted = cur.rowcount
         if deleted == 0:
             self.send_json({"error": "这条留言已经不在了"}, 404)
