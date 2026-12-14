@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """留句话：一个任何人都能留言的轻量网站。
 
-只用 Python 标准库 + SQLite，适合 1GB 内存的小服务器。
+Python 标准库 HTTP 服务 + MySQL（驱动 PyMySQL）。
 环境变量：
   HOST               监听地址，默认 127.0.0.1
   PORT               监听端口，默认 8081
-  DB_PATH            SQLite 文件路径，默认 ./guestbook.db
+  MYSQL_HOST         MySQL 地址，默认 127.0.0.1（设了 MYSQL_SOCKET 则走 socket）
+  MYSQL_PORT         MySQL 端口，默认 3306
+  MYSQL_SOCKET       MySQL Unix socket 路径，设置后优先于 HOST/PORT
+  MYSQL_USER         MySQL 用户，默认 guestbook
+  MYSQL_PASSWORD     MySQL 密码
+  MYSQL_DB           数据库名，默认 guestbook
   ADMIN_TOKEN        管理员删除留言的令牌；不设置则禁用删除接口
   TRUST_PROXY        设为 1 时信任 X-Forwarded-For（只在自己反向代理后开启）
 """
@@ -15,15 +20,17 @@ import hmac
 import json
 import os
 import re
-import sqlite3
 import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import pymysql
+import pymysql.cursors
+
 BASE_DIR = Path(__file__).resolve().parent
 INDEX_FILE = BASE_DIR / "index.html"
-DB_PATH = Path(os.environ.get("DB_PATH", BASE_DIR / "guestbook.db"))
 ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "")
 TRUST_PROXY = os.environ.get("TRUST_PROXY") == "1"
 
@@ -35,35 +42,58 @@ URL_PATTERN = re.compile(r"(https?://|www\.)", re.IGNORECASE)
 CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
-def connect_db() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH, timeout=10)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA busy_timeout=5000")
-    return conn
+@contextmanager
+def connect_db():
+    kwargs = {
+        "user": os.environ.get("MYSQL_USER", "guestbook"),
+        "password": os.environ.get("MYSQL_PASSWORD", ""),
+        "database": os.environ.get("MYSQL_DB", "guestbook"),
+        "charset": "utf8mb4",
+        "cursorclass": pymysql.cursors.DictCursor,
+        "autocommit": True,
+        "connect_timeout": 5,
+        "read_timeout": 10,
+        "write_timeout": 10,
+    }
+    socket_path = os.environ.get("MYSQL_SOCKET", "")
+    if socket_path:
+        kwargs["unix_socket"] = socket_path
+    else:
+        kwargs["host"] = os.environ.get("MYSQL_HOST", "127.0.0.1")
+        kwargs["port"] = int(os.environ.get("MYSQL_PORT", "3306"))
+    conn = pymysql.connect(**kwargs)
+    try:
+        yield conn
+    finally:
+        conn.close()
 
 
 def init_db() -> None:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with connect_db() as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS messages (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                content TEXT NOT NULL,
-                color TEXT NOT NULL DEFAULT 'blue',
-                ip_hash TEXT NOT NULL,
-                created_at INTEGER NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at DESC)"
-        )
-        conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_messages_ip_time ON messages(ip_hash, created_at DESC)"
-        )
+    # 服务器重启时 MySQL 可能还没起来，等它一会儿。
+    last_error = None
+    for _ in range(60):
+        try:
+            with connect_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS messages (
+                            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                            name VARCHAR(20) NOT NULL,
+                            content VARCHAR(500) NOT NULL,
+                            color VARCHAR(10) NOT NULL DEFAULT 'blue',
+                            ip_hash CHAR(64) NOT NULL,
+                            created_at BIGINT NOT NULL,
+                            INDEX idx_messages_created (created_at DESC),
+                            INDEX idx_messages_ip_time (ip_hash, created_at DESC)
+                        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                        """
+                    )
+            return
+        except pymysql.MySQLError as exc:
+            last_error = exc
+            time.sleep(2)
+    raise RuntimeError(f"连不上 MySQL：{last_error}")
 
 
 def clean_text(value: object, limit: int) -> str:
@@ -128,7 +158,13 @@ class GuestbookHandler(BaseHTTPRequestHandler):
             self.send_bytes(INDEX_FILE.read_bytes(), "text/html; charset=utf-8")
             return
         if parsed.path == "/health":
-            self.send_json({"ok": True})
+            try:
+                with connect_db() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute("SELECT 1")
+                self.send_json({"ok": True})
+            except pymysql.MySQLError:
+                self.send_json({"ok": False}, 503)
             return
         if parsed.path == "/api/messages":
             self.list_messages(parse_qs(parsed.query))
@@ -147,26 +183,29 @@ class GuestbookHandler(BaseHTTPRequestHandler):
             before = None
 
         with connect_db() as conn:
-            total = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
-            if before:
-                rows = conn.execute(
-                    """
-                    SELECT id, name, content, color, created_at
-                    FROM messages WHERE id < ? ORDER BY id DESC LIMIT ?
-                    """,
-                    (before, limit + 1),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    """
-                    SELECT id, name, content, color, created_at
-                    FROM messages ORDER BY id DESC LIMIT ?
-                    """,
-                    (limit + 1,),
-                ).fetchall()
+            with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) AS total FROM messages")
+                total = cur.fetchone()["total"]
+                if before:
+                    cur.execute(
+                        """
+                        SELECT id, name, content, color, created_at
+                        FROM messages WHERE id < %s ORDER BY id DESC LIMIT %s
+                        """,
+                        (before, limit + 1),
+                    )
+                else:
+                    cur.execute(
+                        """
+                        SELECT id, name, content, color, created_at
+                        FROM messages ORDER BY id DESC LIMIT %s
+                        """,
+                        (limit + 1,),
+                    )
+                rows = cur.fetchall()
 
         has_more = len(rows) > limit
-        messages = [dict(row) for row in rows[:limit]]
+        messages = rows[:limit]
         self.send_json({"messages": messages, "total": total, "has_more": has_more})
 
     def do_POST(self) -> None:
@@ -198,41 +237,43 @@ class GuestbookHandler(BaseHTTPRequestHandler):
         now = int(time.time())
         ip_hash = self.ip_hash()
         with connect_db() as conn:
-            recent = conn.execute(
-                """
-                SELECT COUNT(*) AS count, MAX(created_at) AS latest
-                FROM messages WHERE ip_hash = ? AND created_at > ?
-                """,
-                (ip_hash, now - 3600),
-            ).fetchone()
-            if recent["latest"] and now - recent["latest"] < MIN_INTERVAL_SECONDS:
-                wait = MIN_INTERVAL_SECONDS - (now - recent["latest"])
-                self.send_json({"error": f"发得有点快，{wait} 秒后再试"}, 429)
-                return
-            if recent["count"] >= MAX_PER_HOUR:
-                self.send_json({"error": "这一小时留言够多了，歇一会儿再来"}, 429)
-                return
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT COUNT(*) AS count, MAX(created_at) AS latest
+                    FROM messages WHERE ip_hash = %s AND created_at > %s
+                    """,
+                    (ip_hash, now - 3600),
+                )
+                recent = cur.fetchone()
+                if recent["latest"] and now - recent["latest"] < MIN_INTERVAL_SECONDS:
+                    wait = MIN_INTERVAL_SECONDS - (now - recent["latest"])
+                    self.send_json({"error": f"发得有点快，{wait} 秒后再试"}, 429)
+                    return
+                if recent["count"] >= MAX_PER_HOUR:
+                    self.send_json({"error": "这一小时留言够多了，歇一会儿再来"}, 429)
+                    return
 
-            duplicate = conn.execute(
-                """
-                SELECT 1 FROM messages
-                WHERE ip_hash = ? AND content = ? AND created_at > ?
-                LIMIT 1
-                """,
-                (ip_hash, content, now - 600),
-            ).fetchone()
-            if duplicate:
-                self.send_json({"error": "这句话刚刚已经贴上墙了"}, 409)
-                return
+                cur.execute(
+                    """
+                    SELECT 1 FROM messages
+                    WHERE ip_hash = %s AND content = %s AND created_at > %s
+                    LIMIT 1
+                    """,
+                    (ip_hash, content, now - 600),
+                )
+                if cur.fetchone():
+                    self.send_json({"error": "这句话刚刚已经贴上墙了"}, 409)
+                    return
 
-            cursor = conn.execute(
-                """
-                INSERT INTO messages (name, content, color, ip_hash, created_at)
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                (name, content, color, ip_hash, now),
-            )
-            message_id = cursor.lastrowid
+                cur.execute(
+                    """
+                    INSERT INTO messages (name, content, color, ip_hash, created_at)
+                    VALUES (%s, %s, %s, %s, %s)
+                    """,
+                    (name, content, color, ip_hash, now),
+                )
+                message_id = cur.lastrowid
 
         self.send_json(
             {
@@ -257,10 +298,12 @@ class GuestbookHandler(BaseHTTPRequestHandler):
             self.send_json({"error": "没有删除权限"}, 403)
             return
         with connect_db() as conn:
-            cursor = conn.execute(
-                "DELETE FROM messages WHERE id = ?", (int(match.group(1)),)
-            )
-        if cursor.rowcount == 0:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE FROM messages WHERE id = %s", (int(match.group(1)),)
+                )
+                deleted = cur.rowcount
+        if deleted == 0:
             self.send_json({"error": "这条留言已经不在了"}, 404)
             return
         self.send_json({"ok": True})

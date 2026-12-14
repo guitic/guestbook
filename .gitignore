@@ -1,4 +1,6 @@
-guestbook.db
-guestbook.db-shm
-guestbook.db-wal
 __pycache__/
+.admin-token
+.db-password
+mysql-data/
+mysql-run/
+*.log
