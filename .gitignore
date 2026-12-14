@@ -1,0 +1,4 @@
+guestbook.db
+guestbook.db-shm
+guestbook.db-wal
+__pycache__/

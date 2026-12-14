@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>留句话 · 路过的人，留句话再走</title>
+<meta name="description" content="不用注册，不用登录。路过的人，留一句话再走。">
+<style>
+/* Hallmark · genre: playful · theme: scrapbook collage by request · hero: form-first · nav: taped strip · footer: plain · posture: warm · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S4 R5 V4 · weakest: S, collage is a known look; the taped real notes carry it */
+:root{
+  --paper:#f1e8d2;
+  --paper-line:#e0d2b2;
+  --card:#fffdf4;
+  --card-soft:#fbf6e6;
+  --ink:#43372a;
+  --ink-soft:#6f5f4b;
+  --accent:#b03a2e;
+  --accent-ink:#fff8ec;
+  --dash:#b09a72;
+  --tape:rgba(240,220,150,.78);
+  --shadow:rgba(110,85,45,.22);
+  --blue:#d7e8f7;--blue-ink:#2f4d6e;
+  --orange:#fbe3c2;--orange-ink:#7a4a1e;
+  --green:#dceccf;--green-ink:#3d5c35;
+  --pink:#f7d9e0;--pink-ink:#7d3d4e;
+  --yellow:#fbe8bd;--yellow-ink:#6b5518;
+  --font:"Kaiti SC","STKaiti","Noto Serif CJK SC","Songti SC",serif;
+}
+html,body{overflow-x:clip}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font);background-color:var(--paper);background-image:linear-gradient(var(--paper-line) 1px,transparent 1px),linear-gradient(90deg,var(--paper-line) 1px,transparent 1px);background-size:28px 28px;color:var(--ink);min-height:100dvh}
+button,input,textarea{font-family:var(--font);color:var(--ink)}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.wrap{max-width:1120px;margin:0 auto;padding:28px 28px 56px}
+nav{display:flex;justify-content:space-between;align-items:center;gap:16px;background:var(--card);border:2px dashed var(--dash);padding:16px 24px;transform:rotate(-.4deg);box-shadow:4px 6px 12px var(--shadow)}
+.brand{font-size:20px;font-weight:800;letter-spacing:.06em}
+.brand span{color:var(--accent)}
+.count{font-size:14px;color:var(--ink-soft);font-weight:700;white-space:nowrap}
+.layout{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:36px;margin-top:40px;align-items:start}
+.intro{position:sticky;top:28px}
+h1{font-size:44px;line-height:1.3;text-wrap:balance;overflow-wrap:break-word;min-width:0}
+.intro>p{margin-top:16px;font-size:16px;line-height:1.9;color:var(--ink-soft)}
+form{margin-top:28px;background:var(--card);border:1px solid var(--dash);box-shadow:6px 8px 0 var(--shadow);padding:24px;transform:rotate(-.6deg)}
+label{display:block;font-size:14px;font-weight:700;color:var(--ink-soft);margin-bottom:8px}
+input[type="text"],textarea{width:100%;border:1px dashed var(--dash);border-radius:4px;background:var(--card-soft);padding:12px 16px;font-size:16px;line-height:1.6;resize:vertical}
+textarea{min-height:118px}
+.field{margin-bottom:16px}
+.color-row{display:flex;gap:12px;align-items:center}
+.color-choice{position:relative}
+.color-choice input{position:absolute;opacity:0;width:40px;height:40px;margin:0;cursor:pointer}
+.color-swatch{display:block;width:40px;height:40px;border-radius:50%;border:2px solid var(--card);box-shadow:2px 3px 6px var(--shadow);transition:transform .18s ease}
+.color-choice input:checked+.color-swatch{transform:scale(.88);outline:2px dashed var(--accent);outline-offset:3px}
+.color-choice input:focus-visible+.color-swatch{outline:3px solid var(--accent);outline-offset:3px}
+.paper-blue{background:var(--blue)}.paper-orange{background:var(--orange)}.paper-green{background:var(--green)}.paper-pink{background:var(--pink)}.paper-yellow{background:var(--yellow)}
+.form-foot{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:20px}
+.char-count{font-size:13px;color:var(--ink-soft);font-variant-numeric:tabular-nums}
+.submit{border:none;border-radius:4px;padding:12px 32px;font-size:16px;font-weight:800;letter-spacing:.08em;background:var(--accent);color:var(--accent-ink);transform:rotate(-1deg);box-shadow:3px 4px 0 var(--shadow);transition:transform .15s ease}
+.submit:active{transform:rotate(-1deg) scale(.95)}
+.submit:disabled{background:var(--ink-soft);color:var(--card);cursor:wait}
+.honeypot{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.wall-head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px}
+.wall-head h2{font-size:23px;letter-spacing:.06em}
+.refresh{background:var(--card);border:1px dashed var(--dash);border-radius:4px;padding:8px 16px;font-size:14px;font-weight:700;transform:rotate(.6deg);transition:transform .15s ease}
+.refresh:active{transform:rotate(.6deg) scale(.95)}
+.wall{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}
+.note{position:relative;border-radius:2px;padding:24px;box-shadow:4px 6px 12px var(--shadow);transition:transform .25s ease}
+.note::before{content:"";position:absolute;top:-12px;left:50%;width:84px;height:24px;background:var(--tape);transform:translateX(-50%) rotate(-3deg)}
+.note:nth-child(odd){transform:rotate(-1.2deg)}
+.note:nth-child(even){transform:rotate(1deg)}
+@media (hover:hover){.note:hover{transform:rotate(0deg) translateY(-2px)}}
+.note-blue{background:var(--blue);color:var(--blue-ink)}
+.note-orange{background:var(--orange);color:var(--orange-ink)}
+.note-green{background:var(--green);color:var(--green-ink)}
+.note-pink{background:var(--pink);color:var(--pink-ink)}
+.note-yellow{background:var(--yellow);color:var(--yellow-ink)}
+.note p{font-size:17px;line-height:1.8;white-space:pre-wrap;overflow-wrap:break-word}
+.note footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:16px;font-size:13.5px;font-weight:700;opacity:.8}
+.delete{border-radius:4px;padding:4px 12px;font-size:12.5px;font-weight:700;background:transparent;border:1px dashed currentColor;color:inherit}
+.empty{position:relative;background:var(--card);border:2px dashed var(--dash);padding:56px 32px;text-align:center;color:var(--ink-soft);line-height:1.9;font-size:16px;transform:rotate(-.5deg)}
+.empty strong{display:block;font-size:20px;color:var(--ink);margin-bottom:8px}
+.load-more{display:block;margin:24px auto 0;background:var(--card);border:1px dashed var(--dash);border-radius:4px;padding:12px 28px;font-size:15px;font-weight:700;transform:rotate(-.6deg)}
+.load-more[hidden]{display:none}
+.page-foot{margin-top:52px;text-align:center;font-size:13.5px;color:var(--ink-soft)}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,80px) rotate(-1deg);background:var(--ink);color:var(--accent-ink);border-radius:4px;padding:12px 24px;font-size:15px;font-weight:700;opacity:0;transition:transform .35s cubic-bezier(.22,1,.36,1),opacity .3s ease;pointer-events:none;max-width:calc(100vw - 32px);text-align:center;z-index:10}
+.toast.show{transform:translate(-50%,0) rotate(-1deg);opacity:1}
+@keyframes pop{0%{opacity:0;transform:scale(.9) rotate(-4deg)}100%{opacity:1;transform:scale(1) rotate(-1.2deg)}}
+.note.fresh{animation:pop .45s cubic-bezier(.22,1,.36,1)}
+@media (max-width:860px){
+  .wrap{padding:20px 16px 44px}
+  .layout{grid-template-columns:minmax(0,1fr);gap:32px;margin-top:32px}
+  .intro{position:static}
+  h1{font-size:33px}
+  .wall{grid-template-columns:minmax(0,1fr)}
+  form{padding:20px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .note,nav,form,.submit,.refresh,.load-more,.empty{transform:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="raised">
+    <div class="brand">留<span>句话</span></div>
+    <div class="count" id="count">墙上还没有留言</div>
+  </nav>
+
+  <main class="layout">
+    <section class="intro">
+      <h1>路过的人，<br>留句话再走。</h1>
+      <p>不用注册，不用登录。写一句今天想说的话，选一张纸的颜色，贴到右边的墙上。谁路过都能看见。</p>
+
+      <form id="form" class="raised">
+        <div class="field">
+          <label for="name">你的名字（不写也行）</label>
+          <input id="name" type="text" maxlength="20" placeholder="匿名访客" autocomplete="nickname" class="inset">
+        </div>
+        <div class="field">
+          <label for="content">想说的话</label>
+          <textarea id="content" maxlength="500" placeholder="比如：今天的晚饭很好吃。" class="inset" required></textarea>
+        </div>
+        <div class="field">
+          <label>选一张纸</label>
+          <div class="color-row" role="radiogroup" aria-label="留言纸颜色">
+            <span class="color-choice"><input type="radio" name="color" value="blue" checked aria-label="蓝色"><span class="color-swatch paper-blue"></span></span>
+            <span class="color-choice"><input type="radio" name="color" value="orange" aria-label="橙色"><span class="color-swatch paper-orange"></span></span>
+            <span class="color-choice"><input type="radio" name="color" value="green" aria-label="绿色"><span class="color-swatch paper-green"></span></span>
+            <span class="color-choice"><input type="radio" name="color" value="pink" aria-label="粉色"><span class="color-swatch paper-pink"></span></span>
+            <span class="color-choice"><input type="radio" name="color" value="yellow" aria-label="黄色"><span class="color-swatch paper-yellow"></span></span>
+          </div>
+        </div>
+        <input class="honeypot" type="text" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <div class="form-foot">
+          <span class="char-count" id="charCount">0 / 500</span>
+          <button class="submit" id="submit" type="submit">贴到墙上</button>
+        </div>
+      </form>
+    </section>
+
+    <section aria-label="留言墙">
+      <div class="wall-head">
+        <h2>留言墙</h2>
+        <button class="refresh" id="refresh" type="button">看看新的</button>
+      </div>
+      <div class="wall" id="wall"></div>
+      <div class="empty inset" id="empty" hidden>
+        <strong>墙还空着</strong>
+        第一个路过的人，就是你。留一句话，墙就开始有故事了。
+      </div>
+      <button class="load-more" id="loadMore" type="button" hidden>再往前看看</button>
+    </section>
+  </main>
+
+  <footer class="page-foot">留句话 · 谁来都能写，写完就贴在墙上</footer>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const wall = document.getElementById('wall');
+const empty = document.getElementById('empty');
+const countEl = document.getElementById('count');
+const loadMoreBtn = document.getElementById('loadMore');
+const toast = document.getElementById('toast');
+const form = document.getElementById('form');
+const contentInput = document.getElementById('content');
+const charCount = document.getElementById('charCount');
+const submitBtn = document.getElementById('submit');
+
+let oldestId = null;
+let adminToken = sessionStorage.getItem('guestbookAdminToken') || '';
+
+if (location.hash === '#admin' && !adminToken) {
+  adminToken = prompt('输入管理员令牌') || '';
+  if (adminToken) sessionStorage.setItem('guestbookAdminToken', adminToken);
+  history.replaceState(null, '', location.pathname);
+}
+
+function showToast(text) {
+  toast.textContent = text;
+  toast.classList.add('show');
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => toast.classList.remove('show'), 2600);
+}
+
+function timeText(epochSeconds) {
+  const diff = Math.max(0, Math.floor(Date.now() / 1000) - epochSeconds);
+  if (diff < 60) return '刚刚';
+  if (diff < 3600) return Math.floor(diff / 60) + ' 分钟前';
+  if (diff < 86400) return Math.floor(diff / 3600) + ' 小时前';
+  if (diff < 86400 * 30) return Math.floor(diff / 86400) + ' 天前';
+  const d = new Date(epochSeconds * 1000);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function noteElement(message, fresh) {
+  const article = document.createElement('article');
+  article.className = 'note note-' + message.color + (fresh ? ' fresh' : '');
+  article.dataset.id = message.id;
+
+  const p = document.createElement('p');
+  p.textContent = message.content;
+  article.appendChild(p);
+
+  const footer = document.createElement('footer');
+  const who = document.createElement('span');
+  who.textContent = message.name;
+  const when = document.createElement('span');
+  when.textContent = timeText(message.created_at);
+  footer.appendChild(who);
+  footer.appendChild(when);
+
+  if (adminToken) {
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'delete';
+    del.textContent = '删除';
+    del.addEventListener('click', async () => {
+      if (!confirm('删掉这条留言？')) return;
+      const res = await fetch('/api/messages/' + message.id, {
+        method: 'DELETE',
+        headers: { 'X-Admin-Token': adminToken }
+      });
+      if (res.ok) {
+        article.remove();
+        showToast('已删除');
+        refreshCount(-1);
+      } else {
+        showToast('删除失败，令牌可能不对');
+      }
+    });
+    footer.appendChild(del);
+  }
+
+  article.appendChild(footer);
+  return article;
+}
+
+let total = 0;
+function refreshCount(delta) {
+  total = Math.max(0, total + delta);
+  countEl.textContent = total === 0 ? '墙上还没有留言' : '墙上已有 ' + total + ' 句话';
+  empty.hidden = total !== 0;
+}
+
+async function loadMessages(reset) {
+  const params = new URLSearchParams({ limit: '30' });
+  if (!reset && oldestId) params.set('before', oldestId);
+  try {
+    const res = await fetch('/api/messages?' + params);
+    if (!res.ok) throw new Error('load failed');
+    const data = await res.json();
+    if (reset) {
+      wall.replaceChildren();
+      oldestId = null;
+    }
+    data.messages.forEach(m => {
+      wall.appendChild(noteElement(m, false));
+      oldestId = m.id;
+    });
+    total = data.total;
+    refreshCount(0);
+    loadMoreBtn.hidden = !data.has_more;
+  } catch (e) {
+    showToast('留言没加载出来，刷新一下试试');
+  }
+}
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const content = contentInput.value.trim();
+  if (!content) {
+    showToast('先写一句话再贴');
+    contentInput.focus();
+    return;
+  }
+  submitBtn.disabled = true;
+  submitBtn.textContent = '贴上去…';
+  try {
+    const res = await fetch('/api/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: document.getElementById('name').value.trim(),
+        content: content,
+        color: document.querySelector('input[name="color"]:checked').value,
+        website: document.getElementById('website').value
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.error || '没贴上，再试一次');
+      return;
+    }
+    if (data.message) {
+      wall.prepend(noteElement(data.message, true));
+      refreshCount(1);
+    }
+    contentInput.value = '';
+    charCount.textContent = '0 / 500';
+    showToast('贴好了，就在墙上');
+  } catch (e) {
+    showToast('网络有点问题，再试一次');
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = '贴到墙上';
+  }
+});
+
+contentInput.addEventListener('input', () => {
+  charCount.textContent = contentInput.value.length + ' / 500';
+});
+
+document.getElementById('refresh').addEventListener('click', () => loadMessages(true));
+loadMoreBtn.addEventListener('click', () => loadMessages(false));
+
+loadMessages(true);
+</script>
+</body>
+</html>
